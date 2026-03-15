@@ -1,9 +1,18 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+
+jest.mock('../services/authService', () => ({
+  login: jest.fn(),
+  getCurrentUser: jest.fn().mockRejectedValue(new Error('not authenticated')),
+  logout: jest.fn(),
+  clearStoredToken: jest.fn(),
+  getStoredToken: jest.fn().mockReturnValue(null),
+}));
+
 import App from '../App';
 
-test('renders learn react link', () => {
+test('renders login page for unauthenticated users', async () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: /sign in/i })).toBeInTheDocument();
 });

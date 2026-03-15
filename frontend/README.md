@@ -1,46 +1,89 @@
-# Getting Started with Create React App
+# Frontend
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Frontend application for the LTI Talent Tracking System, built with React + TypeScript.
+
+## Environment
+
+Use `REACT_APP_API_URL` to configure backend API base URL.
+
+Example:
+```bash
+REACT_APP_API_URL=http://localhost:3010
+```
+
+If omitted, the app defaults to `http://localhost:3010`.
 
 ## Available Scripts
 
-In the project directory, you can run:
+- `npm start`: run the development server
+- `npm run build`: create a production build
+- `npm test`: run Jest test suite
 
-### `npm start`
+## Authentication Flow
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+The frontend uses:
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+- `AuthContext` for global auth state (`user`, `isLoading`, `login`, `logout`)
+- `authService` for `POST /api/auth/login` and `GET /api/auth/me`
+- `ProtectedRoute` to guard authenticated routes
 
-### `npm test`
+Login behavior:
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+1. User submits email and password on `/login`
+2. Backend returns JWT and authenticated user payload
+3. Token is stored in:
+	- `localStorage` when `rememberMe` is `true`
+	- `sessionStorage` when `rememberMe` is `false`
+4. User is redirected by role:
+	- `admin` -> `/dashboard/admin`
+	- `recruiter` -> `/dashboard/recruiter`
+	- `candidate` -> `/dashboard`
 
-### `npm run build`
+Session expiration behavior:
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+- Any backend `401` from `authService` triggers `auth:unauthorized`
+- `AuthContext` listens to this event and clears the active user session
+- Protected routes redirect unauthenticated users back to `/login`
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## Routing Rules
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+- `/login`: public route
+- `/dashboard`, `/dashboard/admin`: protected routes (authenticated)
+- `/dashboard/recruiter`: protected route (`recruiter` or `admin` role)
+- `/dashboard/recruiter/candidates/new`: protected route (`recruiter` or `admin` role)
+- Unknown routes redirect to `/dashboard`
 
-### `npm run eject`
+## Candidate Creation Flow
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+The recruiter-facing candidate creation flow is available at:
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+- `/dashboard/recruiter/candidates/new`
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+The page implements a guided 3-phase save process against existing backend APIs:
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+1. Create candidate profile with `POST /api/candidates`
+2. Create each work experience entry with `POST /api/candidates/:candidateId/experience`
+3. Optionally upload CV with `POST /api/candidates/:candidateId/documents`
 
-## Learn More
+Important behavior:
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+- Full success is only shown when all selected phases succeed
+- Partial failures are shown explicitly (for example, candidate saved but work experience or document failed)
+- Validation runs client-side before submission for profile fields, work experience date ranges, and file type/size
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+## Candidate Form Scope Notes
+
+The current candidate creation UI intentionally excludes these fields:
+
+- `address`
+- `education`
+
+These fields are excluded because the current backend contract does not support storing them yet. A backend follow-up is required before adding them to the frontend form.
+
+## Tests
+
+The suite includes:
+
+- Login page tests (validation, loading state, invalid credentials)
+- Protected route tests (redirect and authenticated rendering)
+- App-level auth routing smoke test

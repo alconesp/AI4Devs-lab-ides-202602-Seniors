@@ -1,9 +1,6 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -13,8 +10,142 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum UserRole {
+  candidate
+  recruiter
+  admin
+}
+
+enum JobStatus {
+  draft
+  open
+  closed
+  paused
+}
+
 model User {
-  id    Int     @id @default(autoincrement())
-  email String  @unique
-  name  String?
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  email               String   @unique
+  password_hash       String
+  role                UserRole
+  display_name        String?
+  created_at          DateTime @default(now())
+
+  candidate_profile   CandidateProfile?
+  recruiter_profile   RecruiterProfile?
+  jobs                Job[]
+
+  @@map("users")
+}
+
+model Company {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  name                String
+  website             String?
+  industry_metadata   Json?
+
+  recruiter_profiles  RecruiterProfile[]
+  jobs                Job[]
+
+  @@index([industry_metadata])
+  @@map("companies")
+}
+
+model CandidateProfile {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  first_name          String
+  last_name           String
+  phone               String?
+  headline            String?
+  summary             String?
+
+  user                User                 @relation(fields: [id], references: [id])
+  work_experiences    WorkExperience[]
+  documents           Document[]
+  applications        Application[]
+
+  @@map("candidate_profiles")
+}
+
+model RecruiterProfile {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  company_id          String
+  job_title           String?
+  is_admin            Boolean  @default(false)
+
+  user                User     @relation(fields: [id], references: [id])
+  company             Company  @relation(fields: [company_id], references: [id])
+
+  @@map("recruiter_profiles")
+}
+
+model WorkExperience {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  candidate_id        String
+  company_name        String
+  title               String
+  start_date          DateTime
+  end_date            DateTime?
+  description         String?
+
+  candidate_profile   CandidateProfile @relation(fields: [candidate_id], references: [id])
+
+  @@map("work_experience")
+}
+
+model Document {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  candidate_id        String
+  file_name           String
+  file_path           String
+  file_type           String?
+  parsed_content      Json?
+  uploaded_at         DateTime @default(now())
+
+  candidate_profile   CandidateProfile @relation(fields: [candidate_id], references: [id])
+
+  @@index([parsed_content])
+  @@map("documents")
+}
+
+model Job {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  company_id          String
+  recruiter_id        String
+  title               String
+  description         String
+  status              JobStatus @default(draft)
+  salary_range        String?  // PostgreSQL INT4RANGE stored as string
+
+  company             Company      @relation(fields: [company_id], references: [id])
+  recruiter           User         @relation(fields: [recruiter_id], references: [id])
+  applications        Application[]
+
+  @@map("jobs")
+}
+
+model Application {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  job_id              String
+  candidate_id        String
+  current_stage       String
+  applied_at          DateTime @default(now())
+
+  job                 Job              @relation(fields: [job_id], references: [id])
+  candidate_profile   CandidateProfile @relation(fields: [candidate_id], references: [id])
+  interviews          Interview[]
+
+  @@map("applications")
+}
+
+model Interview {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()"))
+  application_id      String
+  scheduled_at        DateTime
+  interview_type      String?
+  feedback            String?
+
+  application         Application @relation(fields: [application_id], references: [id])
+
+  @@map("interviews")
 }
